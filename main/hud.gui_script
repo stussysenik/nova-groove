@@ -1,0 +1,172 @@
+-- NOVA GROOVE — HUD. Every node is built dynamically here (UI = f(state));
+-- the .gui file only carries the script/font wiring.
+
+local WHITE = vmath.vector4(1, 1, 1, 1)
+local CYAN = vmath.vector4(0.16, 0.9, 1, 1)
+local YELLOW = vmath.vector4(1, 0.84, 0.26, 1)
+local MAGENTA = vmath.vector4(1, 0.24, 0.65, 1)
+local GRAY = vmath.vector4(0.68, 0.68, 0.78, 1)
+local RED = vmath.vector4(1, 0.2, 0.3, 1)
+local XPBG = vmath.vector4(0.1, 0.1, 0.16, 0.9)
+local CARD = vmath.vector4(0.17, 0.11, 0.3, 1)
+
+local function txt(id, str, x, y, s, col, pivot)
+	local n = gui.new_text_node(vmath.vector3(x, y, 0), str)
+	gui.set_id(n, id)
+	gui.set_font(n, "system")
+	gui.set_scale(n, vmath.vector3(s, s, 1))
+	gui.set_color(n, col)
+	if pivot then gui.set_pivot(n, pivot) end
+	return n
+end
+
+local function box(id, x, y, w, h, col, pivot)
+	local n = gui.new_box_node(vmath.vector3(x, y, 0), vmath.vector3(w, h, 0))
+	gui.set_id(n, id)
+	gui.set_color(n, col)
+	if pivot then gui.set_pivot(n, pivot) end
+	return n
+end
+
+local function build(self)
+	-- in-run HUD
+	self.hp = txt("hp", "HP 3/3", 16, 14, 2.5, WHITE, gui.PIVOT_NW)
+	self.xpbg = box("xpbg", 16, 48, 236, 14, XPBG, gui.PIVOT_NW)
+	self.xp = box("xp", 16, 48, 0, 14, CYAN, gui.PIVOT_NW)
+	self.lvl = txt("lvl", "LV 1", 16, 70, 2, CYAN, gui.PIVOT_NW)
+	self.stage = txt("stage", "STAGE 1", 480, 14, 2.5, WHITE, gui.PIVOT_N)
+	self.score = txt("score", "SCORE 0", 944, 14, 2.5, YELLOW, gui.PIVOT_NE)
+	self.combo = txt("combo", "", 480, 48, 2.2, CYAN, gui.PIVOT_N)
+	-- announcements
+	self.ann = txt("ann", "", 480, 180, 5, YELLOW, gui.PIVOT_N)
+	self.sub = txt("sub", "", 480, 235, 2.2, GRAY, gui.PIVOT_N)
+	-- hit vignette
+	self.vign = box("vign", 480, 270, 960, 540, vmath.vector4(1, 0.2, 0.3, 0))
+	-- title
+	self.logo = txt("logo", "NOVA GROOVE", 480, 130, 7, MAGENTA, gui.PIVOT_N)
+	self.tag = txt("tag", "A DANCER'S JOURNEY ROGUE-LITE", 480, 205, 2.2, CYAN, gui.PIVOT_N)
+	self.press = txt("press", "PRESS SPACE TO DANCE", 480, 285, 3, YELLOW, gui.PIVOT_N)
+	self.ctl = txt("ctl",
+		"WASD / ARROWS move      SPACE attack (on the beat!)\nSHIFT dash      1 / 2 / 3 pick upgrades",
+		480, 350, 1.8, GRAY, gui.PIVOT_N)
+	self.meta_t = txt("meta", "", 480, 425, 2, CYAN, gui.PIVOT_N)
+	-- draft overlay
+	self.dim = box("dim", 480, 270, 960, 540, vmath.vector4(0, 0, 0, 0.7))
+	self.dtitle = txt("dtitle", "LEVEL UP!", 480, 95, 5, YELLOW, gui.PIVOT_N)
+	self.dhint = txt("dhint", "CLICK A CARD OR PRESS 1 / 2 / 3", 480, 155, 2, GRAY, gui.PIVOT_N)
+	self.cards = {}
+	local cx = { 200, 480, 760 }
+	for i = 1, 3 do
+		self.cards[i] = {
+			box = box("card" .. i, cx[i], 310, 240, 170, CARD),
+			title = txt("cardt" .. i, "", cx[i], 252, 2.2, WHITE, gui.PIVOT_N),
+			desc = txt("cardd" .. i, "", cx[i], 298, 1.8, GRAY, gui.PIVOT_N),
+			key = txt("cardk" .. i, "[" .. i .. "]", cx[i], 356, 2, CYAN, gui.PIVOT_N),
+		}
+	end
+end
+
+local function show(self)
+	local hud = self.mode == "hud" or self.mode == "draft" or self.mode == "dead"
+	local title = self.mode == "title"
+	local draft = self.mode == "draft"
+	for _, n in ipairs({ self.hp, self.xpbg, self.xp, self.lvl, self.stage,
+		self.score, self.combo }) do
+		gui.set_enabled(n, hud)
+	end
+	for _, n in ipairs({ self.logo, self.tag, self.press, self.ctl, self.meta_t }) do
+		gui.set_enabled(n, title)
+	end
+	for _, n in ipairs({ self.dim, self.dtitle, self.dhint }) do
+		gui.set_enabled(n, draft)
+	end
+	for _, c in ipairs(self.cards) do
+		gui.set_enabled(c.box, draft)
+		gui.set_enabled(c.title, draft)
+		gui.set_enabled(c.desc, draft)
+		gui.set_enabled(c.key, draft)
+	end
+end
+
+function init(self)
+	msg.post(".", "acquire_input_focus")
+	self.mode = "title"
+	self.t = 0
+	self.ann_t = 0
+	build(self)
+	show(self)
+end
+
+function update(self, dt)
+	self.t = self.t + dt
+	if self.mode == "title" then
+		gui.set_enabled(self.press, math.sin(self.t * 5) > -0.3)
+	end
+	if self.ann_t > 0 then
+		self.ann_t = self.ann_t - dt
+		if self.ann_t <= 0 and self.mode ~= "dead" then
+			gui.set_text(self.ann, "")
+		end
+	end
+end
+
+function on_message(self, message_id, message)
+	if message_id == hash("title") then
+		self.mode = "title"
+		gui.set_text(self.meta_t, string.format(
+			"STYLE POINTS %d      BEST STAGE %d      RUNS %d",
+			message.sp, message.best, message.runs))
+		gui.set_text(self.ann, "")
+		gui.set_text(self.sub, "")
+		show(self)
+	elseif message_id == hash("run") then
+		self.mode = "hud"
+		show(self)
+	elseif message_id == hash("sync") then
+		if self.mode ~= "title" then
+			gui.set_text(self.hp, string.format("HP %d/%d", message.hp, message.maxhp))
+			gui.set_color(self.hp, message.hp <= 1 and RED or WHITE)
+			gui.set_size(self.xp, vmath.vector3(
+				236 * math.min(1, message.xp / message.need), 14, 0))
+			gui.set_text(self.lvl, "LV " .. message.lvl)
+			gui.set_text(self.stage, "STAGE " .. message.stage)
+			gui.set_text(self.score, "SCORE " .. message.score)
+			gui.set_text(self.combo, message.combo > 1 and ("ON BEAT x" .. message.combo) or "")
+		end
+	elseif message_id == hash("draft") then
+		self.mode = "draft"
+		for i, c in ipairs(self.cards) do
+			gui.set_text(c.title, message["n" .. i])
+			gui.set_text(c.desc, message["d" .. i])
+		end
+		show(self)
+	elseif message_id == hash("undraft") then
+		self.mode = "hud"
+		show(self)
+	elseif message_id == hash("gameover") then
+		self.mode = "dead"
+		gui.set_text(self.ann, "GAME OVER")
+		gui.set_text(self.sub, string.format(
+			"STAGE %d   SCORE %d   +%d SP  (total %d, best stage %d)\nPRESS SPACE FOR TITLE",
+			message.stage, message.score, message.sp, message.total, message.best))
+		show(self)
+	elseif message_id == hash("announce") then
+		gui.set_text(self.ann, message.text)
+		self.ann_t = 1.4
+	elseif message_id == hash("flash") then
+		gui.set_color(self.vign, vmath.vector4(1, 0.2, 0.3, 0.35))
+		gui.animate(self.vign, gui.PROP_COLOR, vmath.vector4(1, 0.2, 0.3, 0),
+			gui.EASING_OUTQUAD, 0.35)
+	end
+end
+
+function on_input(self, action_id, action)
+	if action_id == hash("touch") and action.pressed and self.mode == "draft" then
+		for i, c in ipairs(self.cards) do
+			if gui.pick_node(c.box, action.x, action.y) then
+				msg.post("#main", "pick", { idx = i })
+				break
+			end
+		end
+	end
+end

@@ -1,0 +1,12 @@
+script: "/main/hud.gui_script"
+material: "/builtins/materials/gui.material"
+materials {
+  name: "gui"
+  material: "/builtins/materials/gui.material"
+}
+fonts {
+  name: "system"
+  font: "/builtins/fonts/system_font.ttf"
+}
+adjust_reference: ADJUST_REFERENCE_PARENT
+max_nodes: 4096
