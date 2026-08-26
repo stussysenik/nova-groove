@@ -52,12 +52,12 @@ for _ = 1, 30 do game.step(st, 1 / 60, { mx = 1, my = 0 }) end
 assert(st.player.x > x0, "player must move right")
 
 -- on-beat attack builds combo
-st.beat_t = 0.001
+st["beat-t"] = 0.001
 game.step(st, 1 / 60, { attack = true })
 assert(st.combo == 1, "on-beat attack builds combo")
 
 -- off-beat attack resets combo
-st.beat_t = game.BEAT / 2
+st["beat-t"] = game.beat / 2
 game.step(st, 1 / 60, { attack = true })
 assert(st.combo == 0, "off-beat attack resets combo")
 
@@ -67,7 +67,7 @@ st.player.magnet = 100000
 local xp0 = st.xp
 for _ = 1, 8 do
 	st.player.hp = st.player.maxhp -- keep the run alive through contact damage
-	st.beat_t = 0.001
+	st["beat-t"] = 0.001
 	game.step(st, 1 / 60, { attack = true })
 	for _ = 1, 20 do game.step(st, 1 / 60, {}) end
 end
@@ -82,7 +82,7 @@ while st.phase == "playing" and guard < 600 do
 	guard = guard + 1
 	st.player.hp = st.player.maxhp
 	st.player.inv = 0.5
-	st.beat_t = 0.001
+	st["beat-t"] = 0.001
 	game.step(st, 1 / 60, { attack = true })
 end
 assert(st.phase == "draft", "expected draft, got " .. tostring(st.phase))
@@ -101,7 +101,7 @@ while st.phase == "playing" and st.stage == stage0 and guard < 3000 do
 	guard = guard + 1
 	st.player.hp = st.player.maxhp
 	st.player.inv = 0.5
-	st.beat_t = 0.001
+	st["beat-t"] = 0.001
 	game.step(st, 1 / 60, { attack = true })
 end
 assert(st.stage == stage0 + 1, "stage must advance, got " .. tostring(st.stage))
@@ -111,10 +111,10 @@ st.player.hp = 1
 st.player.inv = 0
 table.insert(st.enemies, { id = 9999, type = "brute", x = st.player.x + 5,
 	y = st.player.y, hp = 9999, speed = 0, dmg = 2, r = 30, score = 0, xp = 0,
-	kx = 0, ky = 0, hurt_t = 0 })
+	kx = 0, ky = 0, ["hurt-t"] = 0 })
 game.step(st, 1 / 60, {})
 assert(st.phase == "dead", "expected dead, got " .. tostring(st.phase))
-assert(st.sp_earned > 0, "style points earned")
+assert(st["sp-earned"] > 0, "style points earned")
 assert(st.player.hp == 0)
 
 -- step is inert while dead

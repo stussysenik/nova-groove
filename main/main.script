@@ -1,0 +1,265 @@
+-- NOVA GROOVE — director bridge: mirrors the pure sim state (game.lua)
+-- onto Defold game objects, and forwards input/events between sim and HUD.
+
+local game = require("main.game")
+local meta_mod = require("main.meta")
+
+local TILE = 64
+local COLS, ROWS = 17, 11
+local SCALE = 4 -- 16px art -> 64 world units
+
+local WHITE = vmath.vector4(1, 1, 1, 1)
+local HURT = vmath.vector4(1, 0.35, 0.35, 1)
+local GHOST = vmath.vector4(1, 1, 1, 0.35)
+
+local function max0(v)
+	if v < 0 then return 0 end
+	return v
+end
+
+local function build_floor(self)
+	for j = 0, ROWS - 1 do
+		for i = 0, COLS - 1 do
+			local x = (i - (COLS - 1) / 2) * TILE
+			local y = (j - (ROWS - 1) / 2) * TILE
+			local id = factory.create("#f_tile", vmath.vector3(x, y, -0.9), nil, nil, SCALE)
+			local edge = i == 0 or i == COLS - 1 or j == 0 or j == ROWS - 1
+			local anim = edge and "wall" or (((i + j) % 2 == 0) and "floor_a" or "floor_b")
+			sprite.play_flipbook(msg.url(nil, id, "sprite"), anim)
+		end
+	end
+end
+
+local function post_title(self)
+	msg.post("#hud", "title", {
+		sp = self.meta.sp, best = self.meta.best, runs = self.meta.runs,
+	})
+end
+
+local function clear_actors(self)
+	if self.pid then
+		go.delete(self.pid)
+		self.pid = nil
+	end
+	for _, iid in pairs(self.einst) do go.delete(iid) end
+	self.einst = {}
+	for _, iid in pairs(self.ginst) do go.delete(iid) end
+	self.ginst = {}
+end
+
+local function spawn_player(self)
+	self.pid = factory.create("#f_player", vmath.vector3(0, 0, 0), nil, nil, SCALE)
+	self.panim = nil
+	self.pghost = false
+end
+
+local function choose(self, idx)
+	if game.choose_upgrade(self.st, idx) then
+		self.draft_shown = false
+		msg.post("#hud", "undraft")
+	end
+end
+
+local function ring_fx(self, x, y)
+	local iid = factory.create("#f_ring", vmath.vector3(x, y, 0.5), nil, nil, 2)
+	go.animate(iid, "scale", go.EASING_OUTQUAD, vmath.vector3(9, 9, 1), { duration = 0.22 })
+	local u = msg.url(nil, iid, "sprite")
+	go.set(u, "tint", vmath.vector4(1, 1, 1, 0.9))
+	go.animate(u, "tint", go.EASING_OUTQUAD, vmath.vector4(1, 1, 1, 0), { duration = 0.22 })
+	go.delete(iid, 0.26)
+end
+
+local function handle_events(self, events)
+	for _, e in ipairs(events) do
+		if e.type == "attack" then
+			ring_fx(self, e.x, e.y)
+		elseif e.type == "kill" then
+			sound.play("#s_hit")
+		elseif e.type == "pickup" then
+			sound.play("#s_pickup")
+		elseif e.type == "levelup" then
+			sound.play("#s_level")
+		elseif e.type == "hurt_player" then
+			sound.play("#s_hit")
+			msg.post("#hud", "flash")
+		elseif e.type == "death" then
+			sound.play("#s_death")
+		elseif e.type == "dash" then
+			sound.play("#s_dash")
+		elseif e.type == "onbeat" then
+			if e.combo % 5 == 0 then sound.play("#s_blip") end
+		elseif e.type == "stage" then
+			msg.post("#hud", "announce", { text = "STAGE " .. e.stage })
+		end
+	end
+end
+
+local function post_draft(self)
+	local o = self.st.offers
+	msg.post("#hud", "draft", {
+		n1 = o[1] and o[1].name or "", d1 = o[1] and o[1].desc or "",
+		n2 = o[2] and o[2].name or "", d2 = o[2] and o[2].desc or "",
+		n3 = o[3] and o[3].name or "", d3 = o[3] and o[3].desc or "",
+	})
+end
+
+local function finish_run(self)
+	local st = self.st
+	self.meta = meta_mod.earn(self.meta, st["sp-earned"], st.stage)
+	self.dead_done = true
+	msg.post("#hud", "gameover", {
+		stage = st.stage, score = st.score, sp = st["sp-earned"],
+		total = self.meta.sp, best = self.meta.best,
+	})
+end
+
+local function sync(self)
+	local st = self.st
+	-- player
+	if self.pid and st.player then
+		local p = st.player
+		go.set_position(self.pid, vmath.vector3(p.x, p.y, 0))
+		local anim = "idle"
+		if p["atk-anim"] > 0 then anim = "spin"
+		elseif p["hurt-t"] > 0 then anim = "hurt"
+		elseif p.moving then anim = "run" end
+		if anim ~= self.panim then
+			self.panim = anim
+			sprite.play_flipbook(msg.url(nil, self.pid, "sprite"), anim)
+		end
+		local ghost = p.inv > 0 and st.phase == "playing"
+		if ghost ~= self.pghost then
+			self.pghost = ghost
+			go.set(msg.url(nil, self.pid, "sprite"), "tint", ghost and GHOST or WHITE)
+		end
+	end
+	-- enemies
+	local alive = {}
+	for _, e in ipairs(st.enemies) do
+		local iid = self.einst[e.id]
+		if not iid then
+			iid = factory.create("#f_" .. e.type, vmath.vector3(e.x, e.y, -0.3), nil, nil, SCALE)
+			self.einst[e.id] = iid
+			sprite.play_flipbook(msg.url(nil, iid, "sprite"), "walk")
+		end
+		alive[e.id] = true
+		go.set_position(iid, vmath.vector3(e.x, e.y, -0.3))
+		go.set(msg.url(nil, iid, "sprite"), "tint", e["hurt-t"] > 0 and HURT or WHITE)
+	end
+	for id, iid in pairs(self.einst) do
+		if not alive[id] then
+			go.delete(iid)
+			self.einst[id] = nil
+		end
+	end
+	-- gems
+	local got = {}
+	for _, g in ipairs(st.gems) do
+		local iid = self.ginst[g.id]
+		if not iid then
+			iid = factory.create("#f_gem", vmath.vector3(g.x, g.y, -0.6), nil, nil, SCALE)
+			self.ginst[g.id] = iid
+			sprite.play_flipbook(msg.url(nil, iid, "sprite"), "gem")
+		end
+		got[g.id] = true
+		go.set_position(iid, vmath.vector3(g.x, g.y + math.sin(st.t * 6 + g.id) * 4, -0.6))
+	end
+	for id, iid in pairs(self.ginst) do
+		if not got[id] then
+			go.delete(iid)
+			self.ginst[id] = nil
+		end
+	end
+	-- hud
+	msg.post("#hud", "sync", {
+		hp = st.player and st.player.hp or 0,
+		maxhp = st.player and st.player.maxhp or 0,
+		lvl = st.level, xp = st.xp, need = st["xp-need"],
+		stage = st.stage, score = st.score, combo = st.combo,
+		phase = st.phase,
+	})
+end
+
+function init(self)
+	msg.post(".", "acquire_input_focus")
+	self.meta = meta_mod.load()
+	self.st = game.new_state(self.meta.sp)
+	self.keys = { up = false, down = false, left = false, right = false }
+	self.attack_buf = 0
+	self.dash_buf = 0
+	self.pid = nil
+	self.panim = nil
+	self.pghost = false
+	self.einst = {}
+	self.ginst = {}
+	self.draft_shown = false
+	self.dead_done = false
+	build_floor(self)
+	sound.play("#s_music")
+	post_title(self)
+end
+
+function update(self, dt)
+	local st = self.st
+	if st.phase == "playing" then
+		local inp = {
+			mx = (self.keys.right and 1 or 0) - (self.keys.left and 1 or 0),
+			my = (self.keys.down and 1 or 0) - (self.keys.up and 1 or 0),
+			attack = false, dash = false,
+		}
+		if self.attack_buf > 0 then inp.attack = true end
+		if self.dash_buf > 0 then inp.dash = true end
+		self.attack_buf = max0(self.attack_buf - dt)
+		self.dash_buf = max0(self.dash_buf - dt)
+		game.step(st, dt, inp)
+		handle_events(self, st.events)
+		if st.phase == "draft" and not self.draft_shown then
+			self.draft_shown = true
+			post_draft(self)
+		end
+	elseif st.phase == "dead" and not self.dead_done then
+		finish_run(self)
+	end
+	sync(self)
+end
+
+function on_message(self, message_id, message)
+	if message_id == hash("pick") then
+		choose(self, message.idx)
+	end
+end
+
+function on_input(self, action_id, action)
+	if action_id == hash("up") then
+		self.keys.up = action.pressed
+	elseif action_id == hash("down") then
+		self.keys.down = action.pressed
+	elseif action_id == hash("left") then
+		self.keys.left = action.pressed
+	elseif action_id == hash("right") then
+		self.keys.right = action.pressed
+	elseif action_id == hash("attack") and action.pressed then
+		local phase = self.st.phase
+		if phase == "title" then
+			clear_actors(self)
+			self.dead_done = false
+			self.draft_shown = false
+			game.start_run(self.st)
+			spawn_player(self)
+			msg.post("#hud", "run")
+		elseif phase == "dead" then
+			clear_actors(self)
+			self.st = game.new_state(self.meta.sp)
+			post_title(self)
+		elseif phase == "playing" then
+			self.attack_buf = 0.12
+		end
+	elseif action_id == hash("dash") and action.pressed and self.st.phase == "playing" then
+		self.dash_buf = 0.12
+	elseif self.st.phase == "draft" and action.pressed then
+		if action_id == hash("slot1") then choose(self, 1)
+		elseif action_id == hash("slot2") then choose(self, 2)
+		elseif action_id == hash("slot3") then choose(self, 3)
+		end
+	end
+end
