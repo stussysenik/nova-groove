@@ -1,0 +1,5 @@
+.DS_Store
+*.iml
+/.internal
+/build
+/progress
