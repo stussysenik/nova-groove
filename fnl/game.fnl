@@ -349,7 +349,7 @@
  :arena-w ARENA-W
  :arena-h ARENA-H
  :enemy-types enemy-types
- :new_state new-state
- :start_run start-run
+ "new_state" new-state
+ "start_run" start-run
  :step step
- :choose_upgrade choose-upgrade}
+ "choose_upgrade" choose-upgrade}

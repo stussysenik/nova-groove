@@ -26,4 +26,4 @@
 (fn bonus-maxhp [meta]
   (math.min 5 (math.floor (/ (or meta.sp 0) 5))))
 
-{:load load :save save :earn earn :bonus_maxhp bonus-maxhp}
+{:load load :save save :earn earn "bonus_maxhp" bonus-maxhp}
