@@ -1,0 +1,93 @@
+images {
+  image: "/assets/sprites/player_idle_0.png"
+}
+images {
+  image: "/assets/sprites/player_idle_1.png"
+}
+images {
+  image: "/assets/sprites/player_run_0.png"
+}
+images {
+  image: "/assets/sprites/player_run_1.png"
+}
+images {
+  image: "/assets/sprites/player_run_2.png"
+}
+images {
+  image: "/assets/sprites/player_run_3.png"
+}
+images {
+  image: "/assets/sprites/player_spin_0.png"
+}
+images {
+  image: "/assets/sprites/player_spin_1.png"
+}
+images {
+  image: "/assets/sprites/player_spin_2.png"
+}
+images {
+  image: "/assets/sprites/player_spin_3.png"
+}
+images {
+  image: "/assets/sprites/player_hurt_0.png"
+}
+margin: 0
+extrude_borders: 2
+inner_padding: 0
+animations {
+  id: "idle"
+  images {
+    image: "/assets/sprites/player_idle_0.png"
+  }
+  images {
+    image: "/assets/sprites/player_idle_1.png"
+  }
+  fps: 3
+  flip_horizontal: 0
+  flip_vertical: 0
+}
+animations {
+  id: "run"
+  images {
+    image: "/assets/sprites/player_run_0.png"
+  }
+  images {
+    image: "/assets/sprites/player_run_1.png"
+  }
+  images {
+    image: "/assets/sprites/player_run_2.png"
+  }
+  images {
+    image: "/assets/sprites/player_run_3.png"
+  }
+  fps: 10
+  flip_horizontal: 0
+  flip_vertical: 0
+}
+animations {
+  id: "spin"
+  images {
+    image: "/assets/sprites/player_spin_0.png"
+  }
+  images {
+    image: "/assets/sprites/player_spin_1.png"
+  }
+  images {
+    image: "/assets/sprites/player_spin_2.png"
+  }
+  images {
+    image: "/assets/sprites/player_spin_3.png"
+  }
+  fps: 16
+  flip_horizontal: 0
+  flip_vertical: 0
+}
+animations {
+  id: "hurt"
+  images {
+    image: "/assets/sprites/player_hurt_0.png"
+  }
+  fps: 5
+  flip_horizontal: 0
+  flip_vertical: 0
+}

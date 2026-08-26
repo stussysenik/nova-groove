@@ -1,0 +1,4 @@
+tile_set: "/main/props.atlas"
+default_animation: "burst"
+material: "/builtins/materials/sprite.material"
+blend_mode: BLEND_MODE_ADD

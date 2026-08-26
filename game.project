@@ -1,0 +1,28 @@
+[project]
+title = nova-groove
+version = 0.1.0
+
+[bootstrap]
+main_collection = /main/main.collection
+
+[display]
+width = 960
+height = 540
+vsync = 1
+
+[render]
+clear_color_red = 0.055
+clear_color_green = 0.047
+clear_color_blue = 0.086
+clear_color_alpha = 1
+
+[input]
+game_binding = /input/game.input_binding
+use_accelerometer = 0
+
+[script]
+shared_state = 1
+
+[graphics]
+default_texture_min_filter = filter_nearest
+default_texture_mag_filter = filter_nearest
