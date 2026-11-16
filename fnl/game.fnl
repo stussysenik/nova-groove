@@ -9,9 +9,79 @@
 (local ARENA-W 430)
 (local ARENA-H 245)
 
-(local enemy-types {:drone  {:hp 2 :speed 120 :dmg 1 :r 26 :score 10 :xp 1}
-                    :rusher {:hp 1 :speed 225 :dmg 1 :r 22 :score 15 :xp 1}
-                    :brute  {:hp 6 :speed 85  :dmg 2 :r 34 :score 30 :xp 2}})
+(local enemy-types {:drone     {:hp 2  :speed 120 :dmg 1 :r 26 :score 10 :xp 1  :special nil}
+                    :rusher    {:hp 1  :speed 225 :dmg 1 :r 22 :score 15 :xp 1  :special nil}
+                    :brute     {:hp 6  :speed 85  :dmg 2 :r 34 :score 30 :xp 2  :special nil}
+                    :shocker   {:hp 3  :speed 100 :dmg 1 :r 24 :score 20 :xp 2  :special :chain}
+                    :shielder  {:hp 8  :speed 70  :dmg 1 :r 30 :score 25 :xp 2  :special :shield}
+                    :bomber    {:hp 2  :speed 140 :dmg 3 :r 20 :score 25 :xp 2  :special :explode}
+                    :healer    {:hp 4  :speed 90  :dmg 0 :r 28 :score 30 :xp 3  :special :heal-aura}})
+
+;; ---------------------------------------------------------------- biomes --
+
+(local biome-order [:neon-city :red-desert :void-depths :frozen-core])
+
+(local biomes
+  {:neon-city   {:name "NEON CITY"
+                 :enemy-pool {:drone 5 :rusher 3 :shocker 2}
+                 :hazard :none
+                 :intensity 1.0
+                 :boss :overload
+                 :theme 0}
+   :red-desert  {:name "RED DESERT"
+                 :enemy-pool {:rusher 4 :brute 3 :shielder 3}
+                 :hazard :spikes
+                 :intensity 1.3
+                 :boss :juggernaut
+                 :theme 1}
+   :void-depths {:name "VOID DEPTHS"
+                 :enemy-pool {:shocker 3 :bomber 3 :healer 2 :drone 2}
+                 :hazard :portals
+                 :intensity 1.6
+                 :boss :matriarch
+                 :theme 2}
+   :frozen-core {:name "FROZEN CORE"
+                 :enemy-pool {:shielder 4 :brute 2 :rusher 2 :bomber 2}
+                 :hazard :walls
+                 :intensity 2.0
+                 :boss :frost-tyrant
+                 :theme 3}})
+
+(fn biome-for-stage [stage]
+  (let [idx (math.min (math.floor (/ (math.max 0 (- stage 1)) 4))
+                       (- (length biome-order) 1))]
+    (. biome-order (+ idx 1))))
+
+(fn biome-data [stage]
+  (. biomes (biome-for-stage stage)))
+
+;; ---------------------------------------------------------------- boss types --
+
+(local boss-types
+  {:overload  {:name "OVERLOAD"
+               :hp 40 :speed 60 :dmg 2 :r 50 :score 200 :xp 10
+               :phases [{:hp-pct 0.66 :atk :laser-sweep}
+                        {:hp-pct 0.33 :atk :drone-swarm}]}
+   :juggernaut {:name "JUGGERNAUT"
+                :hp 70 :speed 40 :dmg 3 :r 60 :score 350 :xp 15
+                :phases [{:hp-pct 0.5 :atk :charge}]}
+   :matriarch {:name "MATRIARCH"
+               :hp 50 :speed 55 :dmg 2 :r 55 :score 500 :xp 20
+               :phases [{:hp-pct 0.66 :atk :spawn-eggs}
+                        {:hp-pct 0.33 :atk :void-beam}]}
+   :frost-tyrant {:name "FROZEN TYRANT"
+                  :hp 100 :speed 35 :dmg 3 :r 70 :score 750 :xp 30
+                  :phases [{:hp-pct 0.75 :atk :ice-walls}
+                           {:hp-pct 0.5 :atk :blizzard}
+                           {:hp-pct 0.25 :atk :frost-nova}]}})
+
+(fn boss-for-stage [stage]
+  (when (= 0 (% stage 4))
+    (let [bm (biome-data stage)]
+      (. bm :boss))))
+
+(fn is-boss-stage? [stage]
+  (= 0 (% stage 4)))
 
 (fn clamp [v lo hi] (if (< v lo) lo (> v hi) hi v))
 (fn max0 [v] (if (< v 0) 0 v))
@@ -23,7 +93,7 @@
 ;; ---------------------------------------------------------------- state --
 
 (fn new-state [meta-sp]
-  {:phase :title            ; title | playing | draft | dead
+  {:phase :title
    :t 0 :beat-t 0 :beat 0 :hitstop 0
    :player nil :enemies [] :gems []
    :stage 0 :spawn-left 0 :spawn-timer 0 :breather 0
@@ -31,32 +101,80 @@
    :score 0 :combo 0 :combo-t 0
    :offers nil :events [] :next-id 1
    :meta-sp (or meta-sp 0) :sp-earned 0
-   :stats {:kills 0}})
+   :stats {:kills 0 :bosses 0 :bosses-killed []
+           :gems-collected 0 :dash-count 0
+           :vamp-heal 0 :thorns-kills 0
+           :perfect-chain 0 :fast-stages 0
+           :dailies-completed 0 :comebacks 0}
+   :biome :neon-city
+   :hazard :none
+   :hazard-timer 0
+   :stage-start-time 0
+   :undmg-flags true
+   :skips-this-run 0
+   :score-mult 1
+   :xp-mult 1
+   :class :dancer
+   :achievements {}})
 
-(fn new-player [st]
-  (let [maxhp (clamp (+ 3 (math.floor (/ (. st :meta-sp) 5))) 3 8)]
-    {:x 0 :y 0
-     :hp maxhp :maxhp maxhp
-     :dmg 1 :radius 110 :speed 300 :magnet 130
-     :beat-win 0.115
-     :dash-cd 0 :dash-t 0 :dash-hits nil
-     :inv 0 :atk-anim 0 :hurt-t 0
-     :kx 0 :ky 0
-     :moving false
-     :heal-buf 0
-     :up {:power 0 :swift 0 :reach 0 :vitality 0 :magnet 0
-          :tempo 0 :thorns 0 :greed 0 :vamp 0 :dashdmg 0}}))
+;; ---------------------------------------------------------------- character classes --
+
+(local classes
+  {:dancer  {:name "DANCER"
+             :desc "Balanced rhythm fighter"
+             :hp 3 :speed 300 :dmg 1 :radius 110 :magnet 130
+             :beat-win 0.115
+             :passive :none}
+   :brawler {:name "BRAWLER"
+             :desc "High damage, slow, tough"
+             :hp 5 :speed 240 :dmg 2 :radius 130 :magnet 100
+             :beat-win 0.09
+             :passive :thorns1}
+   :phantom {:name "PHANTOM"
+             :desc "Fast, fragile, extended beat window"
+             :hp 2 :speed 360 :dmg 1 :radius 95 :magnet 160
+             :beat-win 0.15
+             :passive :evasion}
+   :tank    {:name "TANK"
+             :desc "Massive HP and magnet, very slow"
+             :hp 6 :speed 200 :dmg 1 :radius 120 :magnet 200
+             :beat-win 0.08
+             :passive :shield}})
+
+(fn new-player [st class-id]
+  (local cls (or (. classes class-id) (. classes :dancer)))
+  (local maxhp (clamp (+ (. cls :hp) (math.floor (/ (. st :meta-sp) 5)))
+                       3 10))
+  {:x 0 :y 0
+   :hp maxhp :maxhp maxhp
+   :dmg (. cls :dmg) :radius (. cls :radius)
+   :speed (. cls :speed) :magnet (. cls :magnet)
+   :beat-win (. cls :beat-win)
+   :dash-cd 0 :dash-t 0 :dash-hits nil
+   :inv 0 :atk-anim 0 :hurt-t 0
+   :kx 0 :ky 0
+   :moving false
+   :heal-buf 0
+   :passive (. cls :passive)
+   :up {:power 0 :swift 0 :reach 0 :vitality 0 :magnet 0
+        :tempo 0 :thorns 0 :greed 0 :vamp 0 :dashdmg 0
+        :fury 0 :frost 0 :chain 0 :regen 0
+        :luck 0 :multikill 0 :timestop 0 :afterimage 0}})
 
 (fn begin-stage [st n]
   (tset st :stage n)
   (tset st :spawn-left (+ 4 (* 3 n)))
   (tset st :spawn-timer 0.8)
   (tset st :breather 0)
-  (emit st {:type :stage :stage n}))
+  (tset st :biome (biome-for-stage n))
+  (tset st :hazard (. (biome-data n) :hazard))
+  (tset st :hazard-timer 2.0)
+  (tset st :stage-start-time st.t)
+  (emit st {:type :stage :stage n :biome (. st :biome)}))
 
-(fn start-run [st]
+(fn start-run [st class-id]
   (tset st :phase :playing)
-  (tset st :player (new-player st))
+  (tset st :player (new-player st (or class-id :dancer)))
   (tset st :enemies [])
   (tset st :gems [])
   (tset st :level 1)
@@ -71,7 +189,39 @@
   (tset st :hitstop 0)
   (tset st :stats :kills 0)
   (tset st :offers nil)
+  (tset st :score-mult 1)
+  (tset st :xp-mult 1)
+  (tset st :class (or class-id :dancer))
+  (tset st :achievements {})
   (begin-stage st 1))
+
+;; ---------------------------------------------------------------- daily challenges --
+
+(fn daily-seed [year month day]
+  (+ (* year 10000) (* month 100) day))
+
+(fn daily-modifiers [seed]
+  (math.randomseed seed)
+  (local mod-pool
+    [{:id :fast-enemies   :name "Swift Nightmare"  :desc "Enemies 50% faster"}
+     {:id :big-enemies    :name "Colossal"         :desc "Enemies 50% larger"}
+     {:id :fragile        :name "Glass Cannon"     :desc "You take 2x damage"}
+     {:id :double-hp      :name "Endurance"        :desc "Enemies have 2x HP"}
+     {:id :no-magnet      :name "Scattered"        :desc "Gem range halved"}
+     {:id :double-score   :name "Score x2"         :desc "2x score, half XP"}
+     {:id :rhythm-master  :name "Tight Beats"      :desc "Beat window halved"}
+     {:id :extra-lives    :name "Encore"           :desc "Start with +2 HP"}])
+  (local m1 (. mod-pool (+ (math.floor (* (math.random) (length mod-pool))) 1)))
+  (local m2 (. mod-pool (+ (math.floor (* (math.random) (length mod-pool))) 1)))
+  [m1 m2])
+
+(fn start-daily [st class-id year month day]
+  (start-run st class-id)
+  (tset st :daily-active true)
+  (local seed (daily-seed year month day))
+  (local mods (daily-modifiers seed))
+  (tset st :daily-mods mods)
+  st)
 
 ;; ---------------------------------------------------------------- combat --
 
@@ -82,18 +232,33 @@
   (tset e :ky (+ e.ky ky))
   (when (<= e.hp 0)
     (let [p st.player]
-      (tset st :stats :kills (+ st.stats.kills 1))
-      (tset st :score (+ st.score (* e.score (+ 1 (math.floor (/ st.combo 5))))))
-      (table.insert st.gems {:id (. st :next-id) :x e.x :y e.y :v (+ e.xp p.up.greed)})
-      (tset st :next-id (+ (. st :next-id) 1))
-      (when (> p.up.vamp 0)
-        (tset p :heal-buf (+ (. p :heal-buf) (* 0.5 p.up.vamp)))
-        (when (and (>= (. p :heal-buf) 1) (< p.hp p.maxhp))
-          (tset p :heal-buf (- (. p :heal-buf) 1))
-          (tset p :hp (+ p.hp 1))))
-      (tset st :hitstop (math.max st.hitstop 0.05))
-      (emit st {:type :kill :x e.x :y e.y})
-      (tset e :dead true))))
+      ;; shielder: shield absorbs first hit
+      (if (and (= (. e :special) :shield) (. e :shield-hp) (> (. e :shield-hp) 0))
+          (do (tset e :shield-hp (- (. e :shield-hp) dmg))
+              (tset e :hp (+ e.hp dmg)))
+          (do
+            (tset st :stats :kills (+ st.stats.kills 1))
+            (when (. e :boss)
+              (tset st :stats :bosses (+ st.stats.bosses 1))
+              (table.insert st.stats.bosses-killed e.type))
+            (tset st :score (+ st.score (* e.score (+ 1 (math.floor (/ st.combo 5))))))
+            (table.insert st.gems {:id (. st :next-id) :x e.x :y e.y :v (+ e.xp p.up.greed)})
+            (tset st :next-id (+ (. st :next-id) 1))
+            (when (> p.up.vamp 0)
+              (tset p :heal-buf (+ (. p :heal-buf) (* 0.5 p.up.vamp)))
+              (when (and (>= (. p :heal-buf) 1) (< p.hp p.maxhp))
+                (tset p :heal-buf (- (. p :heal-buf) 1))
+                (tset p :hp (+ p.hp 1))
+                (tset st :stats :vamp-heal (+ st.stats.vamp-heal 1))))
+            ;; bomber: explode on death
+            (when (= (. e :special) :explode)
+              (each [_ oe (ipairs st.enemies)]
+                (when (and (not= oe e) (not oe.dead)
+                           (< (dist2 oe.x oe.y e.x e.y) (* 60 60)))
+                  (hurt-enemy st oe 2 0 0))))
+            (tset st :hitstop (math.max st.hitstop 0.05))
+            (emit st {:type :kill :x e.x :y e.y :boss? (or (. e :boss) false)})
+            (tset e :dead true))))))
 
 (fn hurt-player [st dmg from-x from-y]
   (let [p st.player]
@@ -135,15 +300,19 @@
           (set found true)))))
   (values x y))
 
-(fn spawn-enemy [st]
-  (local pool [["drone" 5]])
-  (when (>= st.stage 2) (table.insert pool ["rusher" 3]))
-  (when (>= st.stage 3) (table.insert pool ["brute" 2]))
+(fn build-pool [stage]
+  (local bm (biome-data stage))
+  (local pool [])
+  (each [k v (pairs (. bm :enemy-pool))]
+    (table.insert pool [(tostring k) v]))
+  pool)
+
+(fn roll-enemy-kind [pool]
   (var total 0)
   (each [_ w (ipairs pool)]
     (set total (+ total (. w 2))))
-  (var kind (. pool 1 1))
   (var pick (math.random total))
+  (var kind (. pool 1 1))
   (var chosen false)
   (each [_ w (ipairs pool)]
     (when (not chosen)
@@ -151,16 +320,45 @@
       (when (<= pick 0)
         (set kind (. w 1))
         (set chosen true))))
-  (local base (. enemy-types kind))
-  (let [(x y) (spawn-pos st)]
-    (table.insert st.enemies
-      {:id (. st :next-id) :type kind
-       :x x :y y
-       :hp (+ base.hp (math.floor (/ st.stage 2)))
-       :speed base.speed :dmg base.dmg :r base.r
-       :score base.score :xp base.xp
-       :kx 0 :ky 0 :hurt-t 0})
-    (tset st :next-id (+ (. st :next-id) 1))))
+  kind)
+
+(fn spawn-enemy [st]
+  (if (is-boss-stage? st.stage)
+      (spawn-boss st)
+      (let [pool (build-pool st.stage)
+            kind (roll-enemy-kind pool)
+            base (. enemy-types kind)
+            (x y) (spawn-pos st)]
+        (local e
+          {:id (. st :next-id) :type kind
+           :x x :y y
+           :hp (+ base.hp (math.floor (/ st.stage 2)))
+           :speed base.speed :dmg base.dmg :r base.r
+           :score base.score :xp base.xp
+           :kx 0 :ky 0 :hurt-t 0
+           :special (. base :special)
+           :boss false})
+        (when (= (. base :special) :shield)
+          (tset e :shield-hp 4))
+        (table.insert st.enemies e)
+        (tset st :next-id (+ (. st :next-id) 1)))))
+
+(fn spawn-boss [st]
+  (local boss-id (boss-for-stage st.stage))
+  (local base (. boss-types boss-id))
+  (local (x y) (spawn-pos st))
+  (table.insert st.enemies
+    {:id (. st :next-id) :type boss-id
+     :x x :y y
+     :hp base.hp :speed base.speed :dmg base.dmg :r base.r
+     :score base.score :xp base.xp
+     :kx 0 :ky 0 :hurt-t 0
+     :boss true :boss-phase 1 :boss-atk-t 3.0
+     :special (. base :special)
+     :phases (. base :phases)
+     :maxhp base.hp})
+  (tset st :next-id (+ (. st :next-id) 1))
+  (emit st {:type :boss-spawn :x x :y y}))
 
 ;; ----------------------------------------------------------------- step --
 
@@ -262,10 +460,92 @@
           (tset e :y (clamp (+ e.y (* (+ vy e.ky) dt)) (- ARENA-H) ARENA-H))
           (tset e :kx (* e.kx (math.exp (* -6 dt))))
           (tset e :ky (* e.ky (math.exp (* -6 dt))))
+          ;; healer: heal nearby allies
+          (when (= (. e :special) :heal-aura)
+            (each [_ a (ipairs st.enemies)]
+              (when (and (not= a e) (not a.dead)
+                         (< (dist2 a.x a.y e.x e.y) (* 120 120)))
+                (when (< (or (. e :heal-cd) 0) 0)
+                  (tset a :hp (math.min (+ a.hp 1) a.maxhp))
+                  (tset e :heal-cd 2.0)))))
+          (when (. e :heal-cd)
+            (tset e :heal-cd (- (. e :heal-cd) dt)))
+          ;; boss behavior
+          (when (. e :boss)
+            (step-boss st e dt))
           (when (< d (+ e.r 20))
             (hurt-player st e.dmg e.x e.y)
             (when (not= st.phase :playing)
               (set running false))))))))
+
+;; ---------------------------------------------------------------- boss AI --
+
+(local PI 3.14159265358979)
+
+(local boss-atk-fns
+  {:laser-sweep (fn [st e p]
+     (emit st {:type :boss-laser :x e.x :y e.y})
+     (when (< (dist2 p.x p.y e.x e.y) (* 200 200))
+       (hurt-player st 1 e.x e.y)))
+   :drone-swarm (fn [st e p]
+     (emit st {:type :boss-spawn :count 3})
+     (for [_ 1 3]
+       (local angle (* (math.random) (* 2 PI)))
+       (local dist 150)
+       (table.insert st.enemies
+         {:id (. st :next-id) :type :drone
+          :x (+ e.x (* (math.cos angle) dist))
+          :y (+ e.y (* (math.sin angle) dist))
+          :hp 2 :speed 150 :dmg 1 :r 26 :score 5 :xp 0
+          :kx 0 :ky 0 :hurt-t 0 :special nil :boss false})
+       (tset st :next-id (+ (. st :next-id) 1))))
+   :charge (fn [st e p]
+     (tset e :charge-t 0.5)
+     (emit st {:type :boss-charge :x p.x :y p.y}))
+   :spawn-eggs (fn [st e p]
+     (emit st {:type :boss-spawn :count 4})
+     (for [_ 1 4]
+       (local angle (* (math.random) (* 2 PI)))
+       (local dist 100)
+       (table.insert st.enemies
+         {:id (. st :next-id) :type :rusher
+          :x (+ e.x (* (math.cos angle) dist))
+          :y (+ e.y (* (math.sin angle) dist))
+          :hp 2 :speed 250 :dmg 1 :r 22 :score 10 :xp 0
+          :kx 0 :ky 0 :hurt-t 0 :special nil :boss false})
+       (tset st :next-id (+ (. st :next-id) 1))))
+   :void-beam (fn [st e p]
+     (emit st {:type :boss-beam :x e.x :y e.y})
+     (when (< (dist2 p.x p.y e.x e.y) (* 250 250))
+       (hurt-player st 2 e.x e.y)))
+   :ice-walls (fn [st e p]
+     (emit st {:type :boss-wall :dir :h})
+     (emit st {:type :boss-wall :dir :v}))
+   :blizzard (fn [st e p]
+     (emit st {:type :boss-aoe})
+     (when (< (dist2 p.x p.y e.x e.y) (* 180 180))
+       (hurt-player st 1 e.x e.y)))
+   :frost-nova (fn [st e p]
+     (emit st {:type :boss-nova})
+     (when (< (dist2 p.x p.y e.x e.y) (* 300 300))
+       (hurt-player st 3 e.x e.y)))})
+
+(fn step-boss [st e dt]
+  (local p st.player)
+  (local phases (. e :phases))
+  (local hp-pct (/ e.hp (. e :maxhp)))
+  (var phase-idx 1)
+  (each [i phase (ipairs phases)]
+    (when (<= hp-pct (. phase :hp-pct))
+      (set phase-idx i)))
+  (tset e :boss-phase phase-idx)
+  (tset e :boss-atk-t (- (or (. e :boss-atk-t) 3.0) dt))
+  (when (<= (. e :boss-atk-t) 0)
+    (tset e :boss-atk-t 3.0)
+    (local phase (. phases phase-idx))
+    (when phase
+      (local atk-fn (. boss-atk-fns (. phase :atk)))
+      (when atk-fn (atk-fn st e p)))))
 
 (fn step-gems [st dt]
   (let [p st.player]
@@ -308,10 +588,100 @@
           (spawn-enemy st)))
       (= (length st.enemies) 0)
       (do
+        (when (and (< (- st.t st.stage-start-time) 15) (> st.stage 1))
+          (tset st :stats :fast-stages (+ (or st.stats.fast-stages 0) 1)))
         (tset st :breather (+ st.breather dt))
         (when (>= st.breather 1.2)
           (tset st :score (+ st.score (* 100 st.stage)))
           (begin-stage st (+ st.stage 1))))))
+
+;; ---------------------------------------------------------------- hazards --
+
+(local hazard-types
+  {:none    {:name "none" :dmg 0}
+   :spikes  {:name "spikes" :dmg 1 :interval 2.0}
+   :portals {:name "portals" :dmg 0 :teleport true}
+   :walls   {:name "walls" :dmg 1 :knockback 300}})
+
+(fn check-hazard [st dt]
+  (when (not= st.hazard :none)
+    (tset st :hazard-timer (- (. st :hazard-timer) dt))
+    (when (<= (. st :hazard-timer) 0)
+      (tset st :hazard-timer (or (. (hazard-types st.hazard) :interval) 2.0))
+      (local p st.player)
+      (local hd (. (hazard-types st.hazard)))
+      (when (and (. hd :dmg) (> (. hd :dmg) 0))
+        (hurt-player st (. hd :dmg) p.x p.y))
+      (when (. hd :teleport)
+        (let [(nx ny) (spawn-pos st)]
+          (tset p :x nx)
+          (tset p :y ny)))
+      (when (. hd :knockback)
+        (tset p :kx (+ p.kx (* (- (math.random) 0.5) (. hd :knockback))))
+        (tset p :ky (+ p.ky (* (- (math.random) 0.5) (. hd :knockback))))))))
+
+;; ---------------------------------------------------------------- achievements --
+
+(local achievements
+  [{:id :first-blood     :name "First Blood"       :desc "Kill an enemy"
+    :fn (fn [st] (> st.stats.kills 0))}
+   {:id :combo-10        :name "On Fire"           :desc "10x combo"
+    :fn (fn [st] (>= st.combo 10))}
+   {:id :stage-5         :name "Touring"           :desc "Reach stage 5"
+    :fn (fn [st] (>= st.stage 5))}
+   {:id :stage-10        :name "Headliner"         :desc "Reach stage 10"
+    :fn (fn [st] (>= st.stage 10))}
+   {:id :boss-slayer     :name "Boss Slayer"       :desc "Defeat a boss"
+    :fn (fn [st] (> st.stats.bosses 0))}
+   {:id :all-bosses      :name "Headliner Supreme" :desc "Defeat all 4 bosses"
+    :fn (fn [st] (= (length st.stats.bosses-killed) 4))}
+   {:id :speedrun        :name "Speed Demon"       :desc "Clear stage 1 fast"
+    :fn (fn [st] (> st.stats.fast-stages 0))}
+   {:id :max-power       :name "Overpowered"       :desc "Max POWER MOVE"
+    :fn (fn [st] (>= (. st.player :up :power) 6))}
+   {:id :vampire         :name "Vampire Lord"      :desc "Heal 10 HP from kills"
+    :fn (fn [st] (>= st.stats.vamp-heal 10))}
+   {:id :collector       :name "Gem Collector"     :desc "Collect 100 gems"
+    :fn (fn [st] (>= st.stats.gems-collected 100))}
+   {:id :daily           :name "Daily Grind"       :desc "Complete a daily"
+    :fn (fn [st] (> st.stats.dailies-completed 0))}
+   {:id :biome-2         :name "Desert Walker"     :desc "Reach Red Desert"
+    :fn (fn [st] (>= st.stage 5))}
+   {:id :biome-3         :name "Void Diver"        :desc "Reach Void Depths"
+    :fn (fn [st] (>= st.stage 9))}
+   {:id :biome-4         :name "Frost Born"        :desc "Reach Frozen Core"
+    :fn (fn [st] (>= st.stage 13))}
+   {:id :level-10        :name "Veteran"           :desc "Reach level 10"
+    :fn (fn [st] (>= st.level 10))}
+   {:id :score-1000      :name "High Scorer"       :desc "Score 1000"
+    :fn (fn [st] (>= st.score 1000))}
+   {:id :score-10000     :name "Score Master"      :desc "Score 10000"
+    :fn (fn [st] (>= st.score 10000))}
+   {:id :dash-master     :name "Dash Master"       :desc "Dash 50 times"
+    :fn (fn [st] (>= st.stats.dash-count 50))}
+   {:id :perfect-beat    :name "Perfect Beat"      :desc "20 on-beat in a row"
+    :fn (fn [st] (>= st.stats.perfect-chain 20))}
+   {:id :thorns-revenge  :name "Thorns Revenge"    :desc "5 thorn kills"
+    :fn (fn [st] (>= st.stats.thorns-kills 5))}
+   {:id :survivor        :name "Survivor"          :desc "Survive 5 minutes"
+    :fn (fn [st] (>= st.t 300))}
+   {:id :maxed-build     :name "Fully Loaded"      :desc "5 maxed upgrades"
+    :fn (fn [st]
+          (var n 0)
+          (each [k v (pairs (. st.player :up))]
+            (when (>= v 5) (set n (+ n 1))))
+          (>= n 5))}
+   {:id :no-upgrade      :name "Purist"            :desc "3 stages no upgrades"
+    :fn (fn [st] (and (>= st.stage 4) (= st.skips-this-run 0)))}
+   {:id :comeback        :name "Comeback Kid"      :desc "Survive at 1 HP"
+    :fn (fn [st] (> st.stats.comebacks 0))}])
+
+(fn check-achievements [st]
+  (each [_ ach (ipairs achievements)]
+    (when (not (. st.achievements ach.id))
+      (when ((. ach :fn) st)
+        (tset st :achievements ach.id true)
+        (emit st {:type :achievement :id ach.id :name (. ach :name)})))))
 
 (fn step-playing [st dt inp]
   (tick-beat st dt)
@@ -321,6 +691,8 @@
   (step-enemies st dt)
   (when (= st.phase :playing)
     (step-gems st dt)
+    (check-hazard st dt)
+    (check-achievements st)
     (tset st :enemies (compact st.enemies :dead))
     (tset st :gems (compact st.gems :got))
     (when (not (maybe-level-up st))
@@ -344,12 +716,31 @@
         true)
       false))
 
+(fn skip-upgrade [st]
+  (when (= st.phase :draft)
+    (tset st :offers nil)
+    (tset st :phase :playing)
+    (tset st :skips-this-run (+ st.skips-this-run 1))))
+
 {:bpm BPM
  :beat BEAT
  :arena-w ARENA-W
  :arena-h ARENA-H
  :enemy-types enemy-types
- "new_state" new-state
- "start_run" start-run
+ :boss-types boss-types
+ :biomes biomes
+ :classes classes
+ :hazard-types hazard-types
+ :achievements achievements
+ :new_state new-state
+ :start_run start-run
+ :start_daily start-daily
  :step step
- "choose_upgrade" choose-upgrade}
+ :choose_upgrade choose-upgrade
+ :skip_upgrade skip-upgrade
+ :biome_for_stage biome-for-stage
+ :biome_data biome-data
+ :is_boss_stage is-boss-stage?
+ :boss_for_stage boss-for-stage
+ :daily_seed daily-seed
+ :daily_modifiers daily-modifiers}

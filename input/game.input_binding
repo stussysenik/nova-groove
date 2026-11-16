@@ -54,6 +54,22 @@ key_trigger {
   input: KEY_3
   action: "slot3"
 }
+key_trigger {
+  input: KEY_4
+  action: "slot4"
+}
+key_trigger {
+  input: KEY_R
+  action: "reset"
+}
+key_trigger {
+  input: KEY_TAB
+  action: "team_switch"
+}
+key_trigger {
+  input: KEY_ESCAPE
+  action: "back"
+}
 mouse_trigger {
   input: MOUSE_BUTTON_1
   action: "touch"

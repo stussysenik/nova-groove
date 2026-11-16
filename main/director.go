@@ -13,6 +13,12 @@ components {
     z: 0.0
     w: 1.0
   }
+  scale3 {
+    x: 1.0
+    y: 1.0
+    z: 1.0
+    w: 1.0
+  }
 }
 components {
   id: "hud"
@@ -27,6 +33,12 @@ components {
     x: 0.0
     y: 0.0
     z: 0.0
+    w: 1.0
+  }
+  scale3 {
+    x: 1.0
+    y: 1.0
+    z: 1.0
     w: 1.0
   }
 }
@@ -45,6 +57,12 @@ components {
     z: 0.0
     w: 1.0
   }
+  scale3 {
+    x: 1.0
+    y: 1.0
+    z: 1.0
+    w: 1.0
+  }
 }
 components {
   id: "f_drone"
@@ -59,6 +77,12 @@ components {
     x: 0.0
     y: 0.0
     z: 0.0
+    w: 1.0
+  }
+  scale3 {
+    x: 1.0
+    y: 1.0
+    z: 1.0
     w: 1.0
   }
 }
@@ -77,6 +101,12 @@ components {
     z: 0.0
     w: 1.0
   }
+  scale3 {
+    x: 1.0
+    y: 1.0
+    z: 1.0
+    w: 1.0
+  }
 }
 components {
   id: "f_brute"
@@ -91,6 +121,12 @@ components {
     x: 0.0
     y: 0.0
     z: 0.0
+    w: 1.0
+  }
+  scale3 {
+    x: 1.0
+    y: 1.0
+    z: 1.0
     w: 1.0
   }
 }
@@ -109,6 +145,12 @@ components {
     z: 0.0
     w: 1.0
   }
+  scale3 {
+    x: 1.0
+    y: 1.0
+    z: 1.0
+    w: 1.0
+  }
 }
 components {
   id: "f_ring"
@@ -123,6 +165,12 @@ components {
     x: 0.0
     y: 0.0
     z: 0.0
+    w: 1.0
+  }
+  scale3 {
+    x: 1.0
+    y: 1.0
+    z: 1.0
     w: 1.0
   }
 }
@@ -141,6 +189,100 @@ components {
     z: 0.0
     w: 1.0
   }
+  scale3 {
+    x: 1.0
+    y: 1.0
+    z: 1.0
+    w: 1.0
+  }
+}
+components {
+  id: "f_arena_unit"
+  component: "/main/f_arena_unit.factory"
+  position {
+    x: 0.0
+    y: 0.0
+    z: 0.0
+    w: 1.0
+  }
+  rotation {
+    x: 0.0
+    y: 0.0
+    z: 0.0
+    w: 1.0
+  }
+  scale3 {
+    x: 1.0
+    y: 1.0
+    z: 1.0
+    w: 1.0
+  }
+}
+components {
+  id: "f_tower"
+  component: "/main/f_tower.factory"
+  position {
+    x: 0.0
+    y: 0.0
+    z: 0.0
+    w: 1.0
+  }
+  rotation {
+    x: 0.0
+    y: 0.0
+    z: 0.0
+    w: 1.0
+  }
+  scale3 {
+    x: 1.0
+    y: 1.0
+    z: 1.0
+    w: 1.0
+  }
+}
+components {
+  id: "f_projectile"
+  component: "/main/f_projectile.factory"
+  position {
+    x: 0.0
+    y: 0.0
+    z: 0.0
+    w: 1.0
+  }
+  rotation {
+    x: 0.0
+    y: 0.0
+    z: 0.0
+    w: 1.0
+  }
+  scale3 {
+    x: 1.0
+    y: 1.0
+    z: 1.0
+    w: 1.0
+  }
+}
+components {
+  id: "f_arena_tile"
+  component: "/main/f_arena_tile.factory"
+  position {
+    x: 0.0
+    y: 0.0
+    z: 0.0
+    w: 1.0
+  }
+  rotation {
+    x: 0.0
+    y: 0.0
+    z: 0.0
+    w: 1.0
+  }
+  scale3 {
+    x: 1.0
+    y: 1.0
+    z: 1.0
+    w: 1.0
+  }
 }
 components {
   id: "s_hit"
@@ -155,6 +297,12 @@ components {
     x: 0.0
     y: 0.0
     z: 0.0
+    w: 1.0
+  }
+  scale3 {
+    x: 1.0
+    y: 1.0
+    z: 1.0
     w: 1.0
   }
 }
@@ -173,6 +321,12 @@ components {
     z: 0.0
     w: 1.0
   }
+  scale3 {
+    x: 1.0
+    y: 1.0
+    z: 1.0
+    w: 1.0
+  }
 }
 components {
   id: "s_level"
@@ -187,6 +341,12 @@ components {
     x: 0.0
     y: 0.0
     z: 0.0
+    w: 1.0
+  }
+  scale3 {
+    x: 1.0
+    y: 1.0
+    z: 1.0
     w: 1.0
   }
 }
@@ -205,6 +365,12 @@ components {
     z: 0.0
     w: 1.0
   }
+  scale3 {
+    x: 1.0
+    y: 1.0
+    z: 1.0
+    w: 1.0
+  }
 }
 components {
   id: "s_blip"
@@ -219,6 +385,12 @@ components {
     x: 0.0
     y: 0.0
     z: 0.0
+    w: 1.0
+  }
+  scale3 {
+    x: 1.0
+    y: 1.0
+    z: 1.0
     w: 1.0
   }
 }
@@ -237,6 +409,12 @@ components {
     z: 0.0
     w: 1.0
   }
+  scale3 {
+    x: 1.0
+    y: 1.0
+    z: 1.0
+    w: 1.0
+  }
 }
 components {
   id: "s_music"
@@ -251,6 +429,12 @@ components {
     x: 0.0
     y: 0.0
     z: 0.0
+    w: 1.0
+  }
+  scale3 {
+    x: 1.0
+    y: 1.0
+    z: 1.0
     w: 1.0
   }
 }

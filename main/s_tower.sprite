@@ -1,0 +1,4 @@
+tile_set: "/main/tower.atlas"
+default_animation: "tower"
+material: "/builtins/materials/sprite.material"
+blend_mode: BLEND_MODE_ALPHA

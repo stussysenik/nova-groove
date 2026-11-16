@@ -10,10 +10,20 @@
    {:id :thorns   :name "COUNTER SPIN"    :desc "attackers take 1 damage"}
    {:id :greed    :name "HEADLINER"       :desc "gems worth +1 XP"}
    {:id :vamp     :name "CROWD SURGE"     :desc "kills heal you faster"}
-   {:id :dashdmg  :name "SLIDE TACKLE"    :desc "dash damages enemies"}])
+   {:id :dashdmg  :name "SLIDE TACKLE"    :desc "dash damages enemies"}
+   {:id :fury     :name "FURY"            :desc "+15% combo damage"}
+   {:id :frost    :name "FROST TOUCH"     :desc "slow enemies on hit"}
+   {:id :chain    :name "CHAIN LIGHTNING"  :desc "attacks chain to +1 enemy"}
+   {:id :regen    :name "REGEN"           :desc "heal 1 HP every 10s"}
+   {:id :luck     :name "LUCKY STRIKE"    :desc "5% chance for 3x damage"}
+   {:id :multikill :name "MULTIKILL"      :desc "kills reduce dash cooldown"}
+   {:id :timestop :name "TIME STOP"      :desc "on-beat attacks freeze 0.2s"}
+   {:id :afterimage :name "AFTERIMAGE"    :desc "dash leaves a damaging clone"}])
 
 (local MAX {:power 6 :swift 5 :reach 5 :vitality 4 :magnet 4
-            :tempo 3 :thorns 2 :greed 3 :vamp 2 :dashdmg 1})
+            :tempo 3 :thorns 2 :greed 3 :vamp 2 :dashdmg 1
+            :fury 4 :frost 3 :chain 2 :regen 3
+            :luck 3 :multikill 2 :timestop 1 :afterimage 2})
 
 (fn available [up]
   (local out [])

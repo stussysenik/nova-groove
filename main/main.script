@@ -1,21 +1,36 @@
--- NOVA GROOVE — director bridge: mirrors the pure sim state (game.lua)
--- onto Defold game objects, and forwards input/events between sim and HUD.
+-- NOVA GROOVE — director bridge: mirrors the pure sim state onto Defold game
+-- objects, and forwards input/events between sim and HUD.
+-- Supports two modes: :roguelite (existing) and :arena (Clash Royale sandbox).
 
 local game = require("main.game")
+local arena = require("main.arena")
+local story = require("main.story")
 local meta_mod = require("main.meta")
 
 local TILE = 64
 local COLS, ROWS = 17, 11
 local SCALE = 4 -- 16px art -> 64 world units
 
+-- Arena grid
+local ARENA_TILE = 28
+local ARENA_COLS = 32
+local ARENA_ROWS = 18
+
 local WHITE = vmath.vector4(1, 1, 1, 1)
 local HURT = vmath.vector4(1, 0.35, 0.35, 1)
 local GHOST = vmath.vector4(1, 1, 1, 0.35)
+local PLAYER_COL = vmath.vector4(0.3, 0.7, 1, 1)
+local ENEMY_COL = vmath.vector4(1, 0.3, 0.4, 1)
+local TOWER_PLAYER = vmath.vector4(0.4, 0.5, 1, 1)
+local TOWER_ENEMY = vmath.vector4(1, 0.4, 0.5, 1)
+local TOWER_DEAD = vmath.vector4(0.3, 0.3, 0.3, 0.6)
 
 local function max0(v)
 	if v < 0 then return 0 end
 	return v
 end
+
+-- ============================================================ ROGUE-LITE --
 
 local function build_floor(self)
 	for j = 0, ROWS - 1 do
@@ -69,7 +84,7 @@ local function ring_fx(self, x, y)
 	go.delete(iid, 0.26)
 end
 
-local function handle_events(self, events)
+local function handle_events_rl(self, events)
 	for _, e in ipairs(events) do
 		if e.type == "attack" then
 			ring_fx(self, e.x, e.y)
@@ -113,7 +128,7 @@ local function finish_run(self)
 	})
 end
 
-local function sync(self)
+local function sync_rl(self)
 	local st = self.st
 	-- player
 	if self.pid and st.player then
@@ -180,10 +195,232 @@ local function sync(self)
 	})
 end
 
+-- ============================================================ ARENA --
+
+local function build_arena_floor(self)
+	-- 32x18 grid: player side (bottom, rows 9-17), enemy side (top, rows 0-8)
+	-- River between row 8 and 9, bridges at col 8 and col 24
+	for row = 0, ARENA_ROWS - 1 do
+		for col = 0, ARENA_COLS - 1 do
+			local x = (col - (ARENA_COLS - 1) / 2) * ARENA_TILE
+			local y = ((ARENA_ROWS - 1) / 2 - row) * ARENA_TILE
+			local id = factory.create("#f_arena_tile", vmath.vector3(x, y, -0.9), nil, nil, 1)
+			local anim
+			if row == 8 or row == 9 then
+				-- river or bridge
+				if row == 8 and (col == 8 or col == 24) then
+					anim = "bridge"
+				elseif row == 9 and (col == 8 or col == 24) then
+					anim = "bridge"
+				else
+					anim = "river"
+				end
+			elseif row < 8 then
+				anim = "floor_enemy"
+			else
+				anim = "floor_player"
+			end
+			sprite.play_flipbook(msg.url(nil, id, "sprite"), anim)
+		end
+	end
+end
+
+local function clear_arena(self)
+	for _, iid in pairs(self.uinst) do go.delete(iid) end
+	self.uinst = {}
+	for _, iid in pairs(self.tinst) do go.delete(iid) end
+	self.tinst = {}
+	for _, iid in pairs(self.pinst) do go.delete(iid) end
+	self.pinst = {}
+end
+
+local function unit_color(card_id, team)
+	-- Assign colors based on card type and team
+	local card_cols = {
+		ballet = vmath.vector4(0.5, 0.7, 1, 1),
+		breakdance = vmath.vector4(1, 0.6, 0.8, 1),
+		tap = vmath.vector4(0.6, 1, 0.7, 1),
+		salsa = vmath.vector4(1, 0.9, 0.4, 1),
+		tango = vmath.vector4(0.8, 0.4, 0.9, 1),
+		hiphop = vmath.vector4(1, 0.5, 0.3, 1),
+		pole = vmath.vector4(0.4, 0.9, 0.9, 1),
+		ballerina = vmath.vector4(0.9, 0.7, 1, 1),
+		speaker = vmath.vector4(0.7, 0.5, 1, 1),
+		floor = vmath.vector4(0.5, 0.8, 0.6, 1),
+	}
+	local base = card_cols[card_id] or vmath.vector4(0.7, 0.7, 0.9, 1)
+	if team == "top" then
+		-- shift toward red for enemy
+		return vmath.vector4(base.x * 0.5 + 0.5, base.y * 0.4, base.z * 0.4, 1)
+	else
+		return base
+	end
+end
+
+local function sync_arena(self)
+	local st = self.astate
+	-- units
+	local alive = {}
+	for _, u in ipairs(st.units) do
+		local iid = self.uinst[u.id]
+		if not iid then
+			iid = factory.create("#f_arena_unit", vmath.vector3(u.x, u.y, -0.2), nil, nil, SCALE)
+			self.uinst[u.id] = iid
+			sprite.play_flipbook(msg.url(nil, iid, "sprite"), "idle")
+		end
+		alive[u.id] = true
+		go.set_position(iid, vmath.vector3(u.x, u.y, -0.2))
+		-- tint by card + team
+		local col = unit_color(u.card, u.team)
+		if u.hurt_t and u.hurt_t > 0 then
+			col = HURT
+		elseif u.state == "spawning" then
+			col = vmath.vector4(col.x, col.y, col.z, 0.4)
+		end
+		go.set(msg.url(nil, iid, "sprite"), "tint", col)
+		-- scale by archetype
+		local s = u.archetype == "building" and 1.3 or 1.0
+		go.set_scale(vmath.vector3(s, s, 1), iid)
+	end
+	for id, iid in pairs(self.uinst) do
+		if not alive[id] then
+			go.delete(iid)
+			self.uinst[id] = nil
+		end
+	end
+	-- towers
+	local talive = {}
+	for _, t in ipairs(st.towers) do
+		local iid = self.tinst[t.id]
+		if not iid then
+			iid = factory.create("#f_tower", vmath.vector3(t.x, t.y, -0.3), nil, nil, SCALE)
+			self.tinst[t.id] = iid
+		end
+		talive[t.id] = true
+		go.set_position(iid, vmath.vector3(t.x, t.y, -0.3))
+		local col
+		if t.alive then
+			col = t.team == "bottom" and TOWER_PLAYER or TOWER_ENEMY
+		else
+			col = TOWER_DEAD
+		end
+		go.set(msg.url(nil, iid, "sprite"), "tint", col)
+		-- flash on hurt
+		if t.hurt_t and t.hurt_t > 0 then
+			go.set(msg.url(nil, iid, "sprite"), "tint", HURT)
+		end
+	end
+	for id, iid in pairs(self.tinst) do
+		if not talive[id] then
+			go.delete(iid)
+			self.tinst[id] = nil
+		end
+	end
+	-- projectiles
+	local palive = {}
+	for _, p in ipairs(st.projectiles) do
+		local iid = self.pinst[p.id]
+		if not iid then
+			iid = factory.create("#f_projectile", vmath.vector3(p.x, p.y, -0.1), nil, nil, SCALE)
+			self.pinst[p.id] = iid
+		end
+		palive[p.id] = true
+		go.set_position(iid, vmath.vector3(p.x, p.y, -0.1))
+	end
+	for id, iid in pairs(self.pinst) do
+		if not palive[id] then
+			go.delete(iid)
+			self.pinst[id] = nil
+		end
+	end
+	-- hud sync for arena
+	msg.post("#hud", "arena_sync", {
+		elixir = st.elixir,
+		elixir_cap = arena.elixir_cap,
+		hand = st.hand,
+		selected = st.selected,
+		phase = st.phase,
+		paused = st.paused,
+		god_mode = st.god_mode,
+		auto_spawn = st.auto_spawn,
+		speed_mult = st.speed_mult,
+		dmg_mult = st.dmg_mult,
+		hp_mult = st.hp_mult,
+		deploy_team = st.deploy_team,
+		score_player = st.score.player,
+		score_enemy = st.score.enemy,
+		kill_count = st.kill_count,
+		deploy_count = st.deploy_count,
+		winner = st.winner,
+		-- card names/descs for HUD
+		cards = arena.cards,
+	})
+end
+
+local function handle_events_arena(self, events)
+	for _, e in ipairs(events) do
+		if e.type == "deploy" then
+			-- brief spawn flash
+		elseif e.type == "kill" then
+			sound.play("#s_hit")
+		elseif e.type == "tower-shot" then
+			-- visual feedback handled in sync
+		elseif e.type == "spell" then
+			ring_fx(self, e.x, e.y)
+		elseif e.type == "gameover" then
+			sound.play("#s_level")
+		end
+	end
+end
+
+local function screen_to_world(sx, sy)
+	-- Convert screen coords (0-960, 0-540) to world coords centered at 0
+	return sx - 480, sy - 270
+end
+
+-- ============================================================ COMMON --
+
+local function enter_arena(self)
+	self.mode = "arena"
+	self.astate = arena.new_state()
+	self.astate.mode = "arena"
+	arena.build_towers(self.astate)
+	arena.build_hand(self.astate)
+	self.uinst = {}
+	self.tinst = {}
+	self.pinst = {}
+	self.selected_card = nil
+	self.deploy_team = "bottom"
+	build_arena_floor(self)
+	msg.post("#hud", "arena_enter", { cards = arena.cards })
+end
+
+local function enter_story(self)
+	self.mode = "story"
+	self.story_state = story["new-state"](self.meta.sp)
+	self.story_battle = false
+	msg.post("#hud", "story_enter", {
+		styles = story.styles,
+		crews = story.crews,
+		chapters = story.chapters,
+		moves = story.moves,
+	})
+end
+
+local function enter_roguelite(self)
+	self.mode = "roguelite"
+	self.st = game.new_state(self.meta.sp)
+	build_floor(self)
+	post_title(self)
+	msg.post("#hud", "title", {
+		sp = self.meta.sp, best = self.meta.best, runs = self.meta.runs,
+	})
+end
+
 function init(self)
 	msg.post(".", "acquire_input_focus")
 	self.meta = meta_mod.load()
-	self.st = game.new_state(self.meta.sp)
+	self.mode = "title"
 	self.keys = { up = false, down = false, left = false, right = false }
 	self.attack_buf = 0
 	self.dash_buf = 0
@@ -194,72 +431,253 @@ function init(self)
 	self.ginst = {}
 	self.draft_shown = false
 	self.dead_done = false
+	-- arena
+	self.astate = nil
+	self.uinst = {}
+	self.tinst = {}
+	self.pinst = {}
+	self.selected_card = nil
+	self.deploy_team = "bottom"
+	-- story
+	self.story_state = nil
+	self.story_battle = false
+	-- build title screen
 	build_floor(self)
 	sound.play("#s_music")
 	post_title(self)
 end
 
 function update(self, dt)
-	local st = self.st
-	if st.phase == "playing" then
-		local inp = {
-			mx = (self.keys.right and 1 or 0) - (self.keys.left and 1 or 0),
-			my = (self.keys.down and 1 or 0) - (self.keys.up and 1 or 0),
-			attack = false, dash = false,
-		}
-		if self.attack_buf > 0 then inp.attack = true end
-		if self.dash_buf > 0 then inp.dash = true end
-		self.attack_buf = max0(self.attack_buf - dt)
-		self.dash_buf = max0(self.dash_buf - dt)
-		game.step(st, dt, inp)
-		handle_events(self, st.events)
-		if st.phase == "draft" and not self.draft_shown then
-			self.draft_shown = true
-			post_draft(self)
+	if self.mode == "story" then
+		local st = self.story_state
+		story.step(st, dt)
+		msg.post("#hud", "story_sync", {
+			phase = st.phase,
+			chapter_idx = st["chapter-idx"],
+			player_stamina = st["player-stamina"],
+			player_max_stamina = st["player-max-stamina"],
+			player_energy = st["player-energy"],
+			enemy_stamina = st["enemy-stamina"],
+			enemy_max_stamina = st["enemy-max-stamina"],
+			combo = st.combo,
+			score = st.score,
+			bars_left = st["bars-left"],
+			total_bars = st["total-bars"],
+			bpm = st.bpm,
+			beat = st.beat,
+			current_crew = st["current-crew"],
+			last_move = st["last-move"],
+			enemy_move = st["enemy-move"],
+			result = st.result,
+			dialog = st.dialog,
+			moves = story.moves,
+			styles = story.styles,
+			crews = story.crews,
+			chapters = story.chapters,
+			unlocked = st.unlocked,
+		})
+	elseif self.mode == "roguelite" then
+		local st = self.st
+		if st.phase == "playing" then
+			local inp = {
+				mx = (self.keys.right and 1 or 0) - (self.keys.left and 1 or 0),
+				my = (self.keys.down and 1 or 0) - (self.keys.up and 1 or 0),
+				attack = false, dash = false,
+			}
+			if self.attack_buf > 0 then inp.attack = true end
+			if self.dash_buf > 0 then inp.dash = true end
+			self.attack_buf = max0(self.attack_buf - dt)
+			self.dash_buf = max0(self.dash_buf - dt)
+			game.step(st, dt, inp)
+			handle_events_rl(self, st.events)
+			if st.phase == "draft" and not self.draft_shown then
+				self.draft_shown = true
+				post_draft(self)
+			end
+		elseif st.phase == "dead" and not self.dead_done then
+			finish_run(self)
 		end
-	elseif st.phase == "dead" and not self.dead_done then
-		finish_run(self)
+		sync_rl(self)
+	elseif self.mode == "arena" then
+		local st = self.astate
+		arena.step(st, dt)
+		handle_events_arena(self, st.events)
+		sync_arena(self)
 	end
-	sync(self)
 end
 
 function on_message(self, message_id, message)
 	if message_id == hash("pick") then
 		choose(self, message.idx)
+	elseif message_id == hash("story_start_chapter") then
+		story["start-chapter"](self.story_state, message.idx)
+		self.story_battle = true
+	elseif message_id == hash("story_use_move") then
+		story["use-move"](self.story_state, message.move_id)
+	elseif message_id == hash("story_back") then
+		self.mode = "title"
+		self.st = game.new_state(self.meta.sp)
+		build_floor(self)
+		post_title(self)
+		msg.post("#hud", "title", {
+			sp = self.meta.sp, best = self.meta.best, runs = self.meta.runs,
+		})
+	elseif message_id == hash("arena_card") then
+		-- HUD selected a card slot
+		self.selected_card = message.idx
+		self.astate.selected = message.idx
+	elseif message_id == hash("arena_deploy") then
+		-- HUD requested deployment at screen coords
+		if self.selected_card and self.astate.hand[self.selected_card] then
+			local card_id = self.astate.hand[self.selected_card]
+			local card = arena.cards[card_id]
+			local wx, wy = screen_to_world(message.x, message.y)
+			-- Check elixir
+			if self.astate.god_mode or (card and self.astate.elixir >= card.cost) then
+				-- Deduct elixir and cycle hand
+				if not self.astate.god_mode then
+					self.astate.elixir = self.astate.elixir - card.cost
+				end
+				-- Cycle hand
+				local hand = self.astate.hand
+				local queue = self.astate.queue
+				if #queue > 0 then
+					hand[self.selected_card] = queue[1]
+					table.remove(queue, 1)
+					table.insert(queue, card_id)
+				end
+				self.astate.hand = hand
+				self.astate.queue = queue
+				-- Deploy
+				if card.archetype == "troop" then
+					arena.deploy_unit(self.astate, card_id, wx, wy, self.deploy_team)
+				elseif card.archetype == "building" then
+					arena.deploy_building(self.astate, card_id, wx, wy, self.deploy_team)
+				elseif card.archetype == "spell" then
+					arena.cast_spell(self.astate, card_id, wx, wy)
+				end
+			end
+		end
+	elseif message_id == hash("arena_control") then
+		-- Sandbox control from HUD
+		local action = message.action
+		if action == "pause" then arena.toggle_pause(self.astate)
+		elseif action == "god_mode" then arena.toggle_god_mode(self.astate)
+		elseif action == "auto_spawn" then arena.toggle_auto_spawn(self.astate)
+		elseif action == "reset" then
+			clear_arena(self)
+			arena.reset_arena(self.astate)
+		elseif action == "speed_up" then arena.set_speed_mult(self.astate, self.astate.speed_mult + 0.5)
+		elseif action == "speed_down" then arena.set_speed_mult(self.astate, self.astate.speed_mult - 0.5)
+		elseif action == "dmg_up" then arena.set_dmg_mult(self.astate, self.astate.dmg_mult + 0.5)
+		elseif action == "dmg_down" then arena.set_dmg_mult(self.astate, self.astate.dmg_mult - 0.5)
+		elseif action == "hp_up" then arena.set_hp_mult(self.astate, self.astate.hp_mult + 0.5)
+		elseif action == "hp_down" then arena.set_hp_mult(self.astate, self.astate.hp_mult - 0.5)
+		elseif action == "team_switch" then
+			self.deploy_team = self.deploy_team == "bottom" and "top" or "bottom"
+			self.astate.deploy_team = self.deploy_team
+		elseif action == "back_to_title" then
+			clear_arena(self)
+			self.mode = "title"
+			self.st = game.new_state(self.meta.sp)
+			build_floor(self)
+			post_title(self)
+			msg.post("#hud", "title", {
+				sp = self.meta.sp, best = self.meta.best, runs = self.meta.runs,
+			})
+		end
 	end
 end
 
 function on_input(self, action_id, action)
-	if action_id == hash("up") then
-		self.keys.up = action.pressed
-	elseif action_id == hash("down") then
-		self.keys.down = action.pressed
-	elseif action_id == hash("left") then
-		self.keys.left = action.pressed
-	elseif action_id == hash("right") then
-		self.keys.right = action.pressed
-	elseif action_id == hash("attack") and action.pressed then
-		local phase = self.st.phase
-		if phase == "title" then
+	if self.mode == "title" then
+		if action_id == hash("attack") and action.pressed then
 			clear_actors(self)
+			self.mode = "roguelite"
 			self.dead_done = false
 			self.draft_shown = false
 			game.start_run(self.st)
 			spawn_player(self)
 			msg.post("#hud", "run")
-		elseif phase == "dead" then
+		elseif action_id == hash("dash") and action.pressed then
 			clear_actors(self)
-			self.st = game.new_state(self.meta.sp)
-			post_title(self)
-		elseif phase == "playing" then
-			self.attack_buf = 0.12
+			enter_arena(self)
+		elseif action_id == hash("slot1") and action.pressed then
+			-- Story mode
+			clear_actors(self)
+			enter_story(self)
 		end
-	elseif action_id == hash("dash") and action.pressed and self.st.phase == "playing" then
-		self.dash_buf = 0.12
-	elseif self.st.phase == "draft" and action.pressed then
-		if action_id == hash("slot1") then choose(self, 1)
-		elseif action_id == hash("slot2") then choose(self, 2)
-		elseif action_id == hash("slot3") then choose(self, 3)
+	elseif self.mode == "roguelite" then
+		if action_id == hash("up") then
+			self.keys.up = action.pressed
+		elseif action_id == hash("down") then
+			self.keys.down = action.pressed
+		elseif action_id == hash("left") then
+			self.keys.left = action.pressed
+		elseif action_id == hash("right") then
+			self.keys.right = action.pressed
+		elseif action_id == hash("attack") and action.pressed then
+			local phase = self.st.phase
+			if phase == "title" then
+				clear_actors(self)
+				self.dead_done = false
+				self.draft_shown = false
+				game.start_run(self.st)
+				spawn_player(self)
+				msg.post("#hud", "run")
+			elseif phase == "dead" then
+				clear_actors(self)
+				self.st = game.new_state(self.meta.sp)
+				post_title(self)
+				self.mode = "title"
+			elseif phase == "playing" then
+				self.attack_buf = 0.12
+			end
+		elseif action_id == hash("dash") and action.pressed and self.st.phase == "playing" then
+			self.dash_buf = 0.12
+		elseif self.st.phase == "draft" and action.pressed then
+			if action_id == hash("slot1") then choose(self, 1)
+			elseif action_id == hash("slot2") then choose(self, 2)
+			elseif action_id == hash("slot3") then choose(self, 3)
+			end
+		end
+	elseif self.mode == "arena" then
+		-- Arena controls
+		if action_id == hash("touch") and action.pressed then
+			-- Deploy selected card at touch position
+			if self.selected_card then
+				msg.post("#hud", "arena_deploy", { x = action.x, y = action.y })
+			end
+		elseif action_id == hash("attack") and action.pressed then
+			-- Space = pause/resume
+			msg.post("#hud", "arena_control", { action = "pause" })
+		elseif action_id == hash("dash") and action.pressed then
+			-- Shift = god mode toggle
+			msg.post("#hud", "arena_control", { action = "god_mode" })
+		elseif action_id == hash("slot1") and action.pressed then
+			msg.post("#hud", "arena_card", { idx = 1 })
+		elseif action_id == hash("slot2") and action.pressed then
+			msg.post("#hud", "arena_card", { idx = 2 })
+		elseif action_id == hash("slot3") and action.pressed then
+			msg.post("#hud", "arena_card", { idx = 3 })
+		elseif action_id == hash("slot4") and action.pressed then
+			msg.post("#hud", "arena_card", { idx = 4 })
+		end
+	elseif self.mode == "story" then
+		if action.pressed then
+			if action_id == hash("slot1") then
+				msg.post("#hud", "story_use_move", { move_id = 1 })
+			elseif action_id == hash("slot2") then
+				msg.post("#hud", "story_use_move", { move_id = 2 })
+			elseif action_id == hash("slot3") then
+				msg.post("#hud", "story_use_move", { move_id = 3 })
+			elseif action_id == hash("slot4") then
+				msg.post("#hud", "story_use_move", { move_id = 4 })
+			elseif action_id == hash("attack") then
+				msg.post("#hud", "story_use_move", { move_id = 1 })
+			elseif action_id == hash("dash") then
+				msg.post("#hud", "story_back")
+			end
 		end
 	end
 end

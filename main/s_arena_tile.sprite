@@ -1,0 +1,4 @@
+tile_set: "/main/arena_tile.atlas"
+default_animation: "floor_player"
+material: "/builtins/materials/sprite.material"
+blend_mode: BLEND_MODE_ALPHA

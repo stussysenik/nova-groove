@@ -1,5 +1,6 @@
 -- Plain-lua smoke tests for the pure simulation (run: lua tests/test_game.lua)
 package.path = "?.lua;" .. package.path
+math.randomseed(42)
 
 local game = require("main.game")
 local upgrades = require("main.upgrades")
@@ -24,7 +25,9 @@ for _, d in ipairs(offers) do
 	assert(d.id ~= "power", "maxed upgrade must not be offered")
 end
 assert(#upgrades.roll({ dashdmg = 1, vamp = 2, tempo = 3, thorns = 2, greed = 3,
-	magnet = 4, vitality = 4, reach = 5, swift = 5, power = 6 },
+	magnet = 4, vitality = 4, reach = 5, swift = 5, power = 6,
+	fury = 4, frost = 3, chain = 2, regen = 3,
+	luck = 3, multikill = 2, timestop = 1, afterimage = 2 },
 	function(n) return 1 end) == 0, "all maxed -> no offers")
 
 -- title -> run
@@ -51,13 +54,17 @@ local x0 = st.player.x
 for _ = 1, 30 do game.step(st, 1 / 60, { mx = 1, my = 0 }) end
 assert(st.player.x > x0, "player must move right")
 
--- on-beat attack builds combo
+-- on-beat attack builds combo (beat-t near 0 = on beat)
 st["beat-t"] = 0.001
+st["combo-t"] = 1.0
+st["hitstop"] = 0
 game.step(st, 1 / 60, { attack = true })
 assert(st.combo == 1, "on-beat attack builds combo")
 
--- off-beat attack resets combo
-st["beat-t"] = game.beat / 2
+-- off-beat attack resets combo (beat-t near BEAT*0.4 = off beat)
+st["beat-t"] = game.beat * 0.4
+st["combo-t"] = 1.0
+st["hitstop"] = 0
 game.step(st, 1 / 60, { attack = true })
 assert(st.combo == 0, "off-beat attack resets combo")
 

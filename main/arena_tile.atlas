@@ -1,0 +1,51 @@
+images {
+  image: "/assets/sprites/arena_floor_player.png"
+}
+images {
+  image: "/assets/sprites/arena_floor_enemy.png"
+}
+images {
+  image: "/assets/sprites/arena_river.png"
+}
+images {
+  image: "/assets/sprites/arena_bridge.png"
+}
+margin: 0
+extrude_borders: 2
+inner_padding: 0
+animations {
+  id: "floor_player"
+  images {
+    image: "/assets/sprites/arena_floor_player.png"
+  }
+  fps: 1
+  flip_horizontal: 0
+  flip_vertical: 0
+}
+animations {
+  id: "floor_enemy"
+  images {
+    image: "/assets/sprites/arena_floor_enemy.png"
+  }
+  fps: 1
+  flip_horizontal: 0
+  flip_vertical: 0
+}
+animations {
+  id: "river"
+  images {
+    image: "/assets/sprites/arena_river.png"
+  }
+  fps: 1
+  flip_horizontal: 0
+  flip_vertical: 0
+}
+animations {
+  id: "bridge"
+  images {
+    image: "/assets/sprites/arena_bridge.png"
+  }
+  fps: 1
+  flip_horizontal: 0
+  flip_vertical: 0
+}
