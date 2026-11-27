@@ -1,59 +1,32 @@
-# NOVA GROOVE — a dancer's journey
+# NOVA GROOVE
 
-A 16-bit retro **rogue-lite rhythm survivor** built for [Defold](https://defold.com).
-You are a club dancer holding the floor against the noise. Everything levels:
-you, the crowd, the beat. Die, and your **Style Points** make the next run
-stronger — that's the journey.
+A 16-bit rhythm survivor where attacks on the beat deal full damage.
 
-![sheet](assets/sprites/_sheet.png)
+**Reviewed 2026-11-27** · 2026-08-26 → 2026-11-16 · 7 commits
 
-## Play
+- **What it is** — A Defold rogue-lite with waves, upgrade drafts, and persistent Style Points.
+- **Focus** — Make rhythm timing matter in a survivor loop instead of decorating it with music.
+- **Learning outcome** — Ship a playable game whose rules stay testable outside the engine.
+- **Innovation** — The whole simulation is pure Fennel compiled to Lua; Defold scripts only mirror state into game objects.
+- **Build** — 82 days, 7 commits
 
-1. Install the [Defold editor](https://defold.com/download/).
-2. `File → Open Project...` → select this folder → `Project → Build` (⌘B).
+## Screenshots / evidence
 
-| Input | Action |
-| --- | --- |
-| WASD / arrows | move |
-| Space | attack — **land it on the beat (132 BPM) for combo + full damage** |
-| Shift | dash (i-frames; damages enemies with *Slide Tackle*) |
-| 1 / 2 / 3 or click | pick a level-up card |
+![Generated sprite sheet](assets/sprites/_sheet.png)
+Sheet produced by `assets/gen_assets.py`, which also synthesizes the chiptune WAVs.
 
-Kill enemies → collect groove gems → XP fills → **LEVEL UP**: draft 1 of 3
-upgrades (10 in the pool, each capped — builds diverge). Clear the stage's
-wave, next stage hits harder (rushers at 2, brutes at 3, +HP/+speed scaling).
-On death you earn Style Points = `stage×2 + level`; every 5 SP = +1 starting
-max HP (persisted via `sys.save`).
-
-## Architecture (UI = f(state))
-
-```
-fnl/game.fnl      PURE simulation: beat clock, combat, waves, drafts, SP.
-                  No Defold APIs. Canonical source (Lisp).
-fnl/upgrades.fnl  10-upgrade draft pool, pure data + pure fns.
-fnl/meta.fnl      Persistent Style Points (sys.save, test-safe).
-main/*.lua        COMPILED from fnl/ by scripts/build-fnl.sh (committed).
-main/main.script  Bridge: mirrors sim state onto game objects, input, events→fx/sfx.
-main/hud.gui_script  HUD built 100% dynamically (UI = f(state)); .gui is just wiring.
-assets/gen_assets.py  Generates ALL art (Pillow) + chiptune WAVs (stdlib synth).
-tests/test_game.lua   Plain-lua lifecycle tests over the compiled sim.
-scripts/ralph.sh      Goal loop: iterate opencode until tests+syntax hold.
-```
-
-Design rules: the sim never touches Defold; the bridge never decides gameplay;
-the HUD never computes. Data flows one way: `input → step(state) → events → fx`.
-
-## Workflow
+## Run
 
 ```sh
-scripts/build-fnl.sh      # edit fnl/*.fnl, then recompile (luac-gated)
-lua tests/test_game.lua   # sim lifecycle: title→run→draft→stage2→death→SP
-python3 assets/gen_assets.py   # regenerate sprites + audio
-scripts/ralph.sh          # autonomous fix loop until the promise holds
+scripts/build-fnl.sh
+lua tests/test_game.lua
+python3 assets/gen_assets.py
+scripts/ralph.sh
 ```
 
-## Tuning knobs
+Open the folder in the Defold editor, then `Project → Build` (⌘B).
 
-`fnl/game.fnl`: `BPM` (beat window scales with it), `ARENA-W/H`,
-`enemy-types` table. `main/main.script`: `SCALE` (pixel chunkiness), tile grid.
-Palette lives in `assets/gen_assets.py` — one dict, whole game recolors.
+## Details
+
+- WASD or arrows move, Space attacks on the 132 BPM beat, Shift dashes, and 1/2/3 pick upgrades.
+- `sys.save` stores Style Points as `stage×2 + level`; every 5 SP adds starting max HP.
